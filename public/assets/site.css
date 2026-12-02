@@ -405,6 +405,8 @@ html:not(.is-loading) .boot { opacity: 0; visibility: hidden; pointer-events: no
   .hero-fx .welcome-hold.to-land ~ .land { background-color: color-mix(in srgb, var(--land-wash) calc(var(--wash, 0) * 100%), transparent); }
 }
 .land-tail { height: 100vh; height: 100svh; }
+/* มือถือ (.land-phone จาก home.js): หยุดรอสั้น ๆ พอให้คำใหญ่ขยายแล้วพื้นเปลี่ยนสี จากนั้นเลื่อนต่อเข้าแถวการ์ดตามปกติ */
+.land-phone .land-tail { height: 40vh; height: 40svh; }
 .land-fade { opacity: calc(1 - var(--out, 0)); }
 .land-body { position: relative; padding: clamp(80px, 11vw, 150px) 0 0; }
 .land.pin .land-body { position: sticky; top: calc(100vh - var(--land-h)); top: calc(100svh - var(--land-h)); }

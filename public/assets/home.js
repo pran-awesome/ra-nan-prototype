@@ -1038,8 +1038,13 @@ RN.ready.then(() => {
   //     - คำออกพ้นจอแล้ว ที่ t = GALLERY_SHOW การ์ดแปลงในบล็อกถัดไปลอยเข้ามากลางจอ (ใบคี่ขึ้นจากล่าง ใบคู่ลงจากบน)
   //       เลื่อนย้อนขึ้นต่ำกว่า GALLERY_HIDE การ์ดลอยออกไปก่อนคำใหญ่กลับมา
   //   ความยาวทั้งช่วงคือความสูงของ .land-tail ใน site.css
-  const WASH_END = 0.7, LIT_AT = 0.4, OUT_END = 0.18, GROW_END = 0.3, SPLIT_FROM = 0.35, SPLIT_TO = 0.85;
-  const GALLERY_SHOW = 0.87, GALLERY_HIDE = 0.8;
+  // มือถือ/จอสัมผัส (.land-phone): คำใหญ่ไม่แยกออกสองข้าง แค่ขยายเต็มขนาดก่อน (t 0 - GROW_END) แล้วพื้นค่อยเปลี่ยนสี (WASH_FROM - WASH_END)
+  //   หยุดรอสั้น ๆ (.land-tail เตี้ยกว่า) แล้วเลื่อนต่อตามปกติ แถวการ์ดตามมาใต้คำใหญ่ติด ๆ (--pg-over คิดใน landWash) ไม่มีช่องว่าง ไม่ทับคำ
+  const PHONE_LAND = matchMedia("(pointer: coarse)").matches;
+  const WASH_FROM = PHONE_LAND ? 0.4 : 0, WASH_END = PHONE_LAND ? 0.9 : 0.7, LIT_AT = 0.4, OUT_END = PHONE_LAND ? 0.3 : 0.18;
+  const GROW_END = PHONE_LAND ? 0.5 : 0.3, SPLIT_FROM = 0.35, SPLIT_TO = 0.85;
+  const GALLERY_SHOW = PHONE_LAND ? 0.9 : 0.87, GALLERY_HIDE = PHONE_LAND ? 0.75 : 0.8;
+  const PHONE_GAP = 40;   // มือถือ: ระยะจากใต้คำใหญ่ (ขยายเต็มแล้ว) ถึงป้ายแถวการ์ด (px)
   const WORDS_MAX = 2.2, WORDS_FILL = 0.92;   // ขยายได้สุดกี่เท่า, บรรทัดยาวสุดกว้างได้กี่ส่วนของจอ
   function landWash() {
     const land = document.getElementById("land");
@@ -1048,6 +1053,7 @@ RN.ready.then(() => {
     if (!body || !tail) return;
     const lines = words ? [...words.children] : [];
     const gallery = document.getElementById("plots-gallery");
+    if (PHONE_LAND) land.classList.add("land-phone");
     let queued = false, lastT = -1, lit = false, shown = false, sh = screenH();
     // ขนาด/ตำแหน่งที่ใช้คิดตอนท้าย (ไม่นับ transform): ขยายกี่เท่า, เลื่อนลงเท่าไรให้อยู่กลางจอ, เลื่อนออกเท่าไรให้พ้นจอ
     let grow = 1, dy = 0, offs = [];
@@ -1062,6 +1068,12 @@ RN.ready.then(() => {
       // ระหว่างหยุดรอ ขอบบนของเนื้อหาอยู่ที่ sh - H บนจอ
       dy = sh / 2 - (sh - H + words.offsetTop + words.offsetHeight / 2);
       offs = widths.map((w) => (vw / 2 + (w * grow) / 2) / grow + 24);
+      if (PHONE_LAND && gallery) {
+        // คำใหญ่ขยายเต็มแล้วอยู่กลางจอ ขอบล่างบล็อกอยู่ขอบล่างจอ: ซ้อนแถวการ์ดขึ้นมาให้ป้ายอยู่ใต้คำ PHONE_GAP
+        const textH = lines.reduce((a, n) => a + n.offsetHeight, 0) * grow;
+        const padTop = parseFloat(getComputedStyle(gallery).paddingTop) || 0;
+        gallery.style.setProperty("--pg-over", `${Math.round(Math.max(0, sh / 2 - textH / 2 - PHONE_GAP + padTop))}px`);
+      }
       lastT = -1;
     };
     const update = () => {
@@ -1071,7 +1083,7 @@ RN.ready.then(() => {
       const t = clamp01((sh - r.top) / Math.max(r.height, 1));
       if (t === lastT) return;
       lastT = t;
-      const wash = clamp01(t / WASH_END);
+      const wash = clamp01((t - WASH_FROM) / (WASH_END - WASH_FROM));
       land.style.setProperty("--wash", wash);
       land.style.setProperty("--out", clamp01(t / OUT_END));
       if (wash >= LIT_AT !== lit) land.classList.toggle("lit", (lit = wash >= LIT_AT));
@@ -1082,11 +1094,11 @@ RN.ready.then(() => {
       if (!words) return;
       if (reduceMotion) {
         // ลดการเคลื่อนไหว: คำใหญ่ไม่ขยาย/ไม่แยก แค่จางหายช่วงเดียวกัน
-        words.style.opacity = 1 - clamp01((t - SPLIT_FROM) / (SPLIT_TO - SPLIT_FROM));
+        if (!PHONE_LAND) words.style.opacity = 1 - clamp01((t - SPLIT_FROM) / (SPLIT_TO - SPLIT_FROM));
         return;
       }
       const g = ease(clamp01(t / GROW_END));
-      const s = ease(clamp01((t - SPLIT_FROM) / (SPLIT_TO - SPLIT_FROM)));
+      const s = PHONE_LAND ? 0 : ease(clamp01((t - SPLIT_FROM) / (SPLIT_TO - SPLIT_FROM)));   // มือถือไม่แยก
       land.style.setProperty("--grow", g);
       words.style.transform = g ? `translateY(${dy * g}px) scale(${lerp(1, grow, g)})` : "";
       lines.forEach((n, i) => (n.style.transform = s ? `translateX(${(i % 2 ? 1 : -1) * offs[i] * s}px)` : ""));
@@ -1273,7 +1285,7 @@ RN.ready.then(() => {
       const padTop = parseFloat(getComputedStyle(section).paddingTop) || 0;
       section.style.setProperty("--pg-top", `${Math.round(sh / 2 - midS)}px`);
       const over = Math.max(0, sh / 2 + tail.offsetHeight * (1 - GALLERY_SHOW) + padTop + midS);
-      section.style.setProperty("--pg-over", `${Math.round(over)}px`);
+      if (!PHONE_GALLERY) section.style.setProperty("--pg-over", `${Math.round(over)}px`);   // มือถือ: landWash ตั้งให้
     };
     build();
     place();
