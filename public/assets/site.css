@@ -470,6 +470,13 @@ html:not(.is-loading) .boot { opacity: 0; visibility: hidden; pointer-events: no
 .pg-view.still { overflow-x: auto; scrollbar-width: none; padding-inline: var(--gutter); }
 .pg-view.still::-webkit-scrollbar { display: none; }
 .pg-view.still .pg-track { animation: none; }
+/* มือถือ/จอสัมผัส (.pg-phone จาก home.js): ไม่ติดกลางจอ ไม่รั้งระยะเลื่อน เลื่อนผ่านไปตามนิ้วตามปกติ
+   แถวเป็นกล่องเลื่อนแนวนอนของเบราว์เซอร์เอง (ปัดได้) home.js เลื่อนให้ช้า ๆ แทน animation */
+.pg-phone .pg-stick { position: static; }
+.pg-phone .pg-hold { display: none; }
+.pg-phone .pg-view { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; }
+.pg-phone .pg-view::-webkit-scrollbar { display: none; }
+.pg-phone .pg-track { animation: none; will-change: auto; }
 /* การ์ด: รูปโปรไฟล์ผู้ดูแล + รูปที่ส่งมาล่าสุด 3 รูป (ตาราง 2 x 2) ชื่อใต้ภาพ */
 .pg-card { flex: 0 0 var(--pg-w); width: var(--pg-w); margin-right: var(--pg-gap); display: block; text-decoration: none; color: inherit; }
 .pg-grid {

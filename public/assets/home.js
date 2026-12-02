@@ -1124,6 +1124,9 @@ RN.ready.then(() => {
   //   แล้วค่อย ๆ ผ่อนกลับความเร็วปกติใน BURST_DOWN ms (เหมือนล้อที่ถูกปั่นแรง ๆ แล้วค่อยหยุด)
   //   BURST_PEAK ใช้กับการ์ดกว้าง BURST_CARD px ขึ้นไป การ์ดเล็กกว่านั้น (จอแคบ) ลดลงตามส่วน
   const FLY_MS = 380, BURST_PEAK = 110, BURST_UP = 160, BURST_DOWN = 1800, BURST_CARD = 300, BURST_FRAME = 1000 / 60;
+  // มือถือ/จอสัมผัส: ไม่พรวด ไม่รั้งกลางจอ (ไม่ sticky ไม่มี .pg-hold) แถวเป็นกล่องเลื่อนแนวนอนธรรมดาของเบราว์เซอร์ ปัดได้เอง
+  //   วิ่งเองช้า ๆ ความเร็วคงที่ GALLERY_SPEED ตั้งแต่ต้น นิ้วแตะ/ปัดอยู่ก็หยุดให้ แล้ววิ่งต่อหลังปล่อยนิ่ง PHONE_RESUME_MS
+  const PHONE_GALLERY = matchMedia("(pointer: coarse)").matches, PHONE_RESUME_MS = 1500;
   function plotsGallery(data) {
     const plots = data.plots
       .filter((p) => p.photos.length || p.villagers.length)
@@ -1195,12 +1198,64 @@ RN.ready.then(() => {
 
     // ลดการเคลื่อนไหว: ไม่วิ่ง ชุดเดียว เลื่อนแนวนอนเอง
     view.classList.toggle("still", reduceMotion);
-    let builtFor = 0, rt = 0;
+    if (PHONE_GALLERY) section.classList.add("pg-phone");
+    let builtFor = 0, rt = 0, phoneReset = null;
+    // มือถือ: เลื่อน scrollLeft ของกล่องแถวไปทีละนิดทุกเฟรม (ความเร็วคงที่) ครบครึ่งแถว (ชุดแรกพอดี) ย้อนกลับครึ่งหนึ่ง หน้าตาเหมือนเดิม
+    //   นิ้วแตะอยู่ / เพิ่งปัด (scrollLeft ไม่ตรงกับที่ตั้งไว้ = ยังไหลต่อจากการปัด) ไม่แตะเลย ให้เบราว์เซอร์เลื่อนเองล้วน ๆ
+    function phoneRow() {
+      let raf = 0, last = 0, pos = 0, set = -1, touching = false, holdUntil = 0;
+      phoneReset = () => {
+        pos = view.scrollLeft;
+        set = -1;
+      };
+      const tick = (now) => {
+        raf = requestAnimationFrame(tick);
+        const dt = last ? Math.min(64, now - last) : 0;
+        last = now;
+        const cur = view.scrollLeft;
+        if (set >= 0 && Math.abs(cur - set) > 1.5) holdUntil = now + PHONE_RESUME_MS;   // ยังไหลจากการปัดอยู่
+        if (touching || now < holdUntil) {
+          pos = cur;
+          set = -1;
+          return;
+        }
+        const half = track.offsetWidth / 2;
+        pos += (GALLERY_SPEED * dt) / 1000;
+        if (half > 0 && pos >= half) pos -= half;
+        view.scrollLeft = pos;
+        set = view.scrollLeft;
+      };
+      const sync = () => {
+        const on = section.classList.contains("show") && !view.classList.contains("off");
+        if (on && !raf) {
+          last = 0;
+          set = -1;
+          pos = view.scrollLeft;
+          raf = requestAnimationFrame(tick);
+        } else if (!on && raf) {
+          cancelAnimationFrame(raf);
+          raf = 0;
+        }
+      };
+      view.addEventListener("touchstart", () => (touching = true), { passive: true });
+      const up = (e) => {
+        if (e.touches.length) return;
+        touching = false;
+        holdUntil = performance.now() + PHONE_RESUME_MS;
+      };
+      view.addEventListener("touchend", up, { passive: true });
+      view.addEventListener("touchcancel", up, { passive: true });
+      section.addEventListener("pg-show", sync);
+      section.addEventListener("pg-hide", sync);
+      new IntersectionObserver(() => requestAnimationFrame(sync)).observe(view);
+      sync();
+    }
     const build = () => {
       const vw = document.documentElement.clientWidth || innerWidth;
       if (vw === builtFor) return;   // มือถือ: แถบที่อยู่หด/ยืดไม่ต้องสร้างใหม่
       builtFor = vw;
       track.replaceChildren(...plots.map((p, i) => card(p, false, i)));
+      phoneReset?.();
       if (reduceMotion) return;
       const setW = track.offsetWidth;   // ความกว้างหนึ่งชุด (รวมช่องไฟท้ายการ์ด)
       const reps = Math.max(1, Math.ceil((vw + 1) / Math.max(setW, 1)));
@@ -1227,13 +1282,18 @@ RN.ready.then(() => {
       clearTimeout(rt);
       rt = setTimeout(() => {
         // จอกว้างเปลี่ยน แถวสร้างใหม่: เลิกพรวดที่คิดไว้กับแถวเดิม
-        if ((document.documentElement.clientWidth || innerWidth) !== builtFor) stopBurst();
+        if (!PHONE_GALLERY && (document.documentElement.clientWidth || innerWidth) !== builtFor) stopBurst();
         build();
         place();
       }, 250);
     });
     // พ้นจอแล้วหยุดวิ่ง (ไม่เปลืองเครื่อง)
     new IntersectionObserver(([e]) => view.classList.toggle("off", !e.isIntersecting)).observe(view);
+
+    if (PHONE_GALLERY) {
+      if (!reduceMotion) phoneRow();
+      return;
+    }
 
     // วิ่งพรวด: คิดตำแหน่งแถวตลอดช่วงพรวดไว้ก่อนเป็น animation เดียว (track.animate) เบราว์เซอร์เล่นเองบนการ์ดจอ ไม่ต้องสั่งทุกเฟรม
     //   (เดิมเปลี่ยนความเร็วทีละเฟรม มือถือโดยเฉพาะ Safari ตามไม่ทัน แถวสั่น)
